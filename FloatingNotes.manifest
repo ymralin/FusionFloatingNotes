@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "addin",
+  "id": "2760b0d9-32ee-413d-bec4-0612638c71f2",
+  "author": "ymralin",
+  "description": {
+    "": "Floating notepad."
+  },
+  "version": "1.1.0",
+  "runOnStartup": true,
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

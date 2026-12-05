@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bar: #2d3036;
+    --bar-text: #e8e9eb;
+    --bar-muted: #9aa0a8;
+    --line: #444851;
+    --paper: #f6e98f;
+    --paper-ink: #2a2610;
+    --paper-muted: #7a6f2a;
+    --warn: #ffb27a;
+    --focus: #f6e98f;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bar: #eceae4;
+      --bar-text: #23262b;
+      --bar-muted: #666b73;
+      --line: #cfccc2;
+      --paper: #fff6b0;
+      --paper-ink: #2a2610;
+      --paper-muted: #7a6f2a;
+      --warn: #8a3b00;
+      --focus: #23262b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bar);
+    color: var(--bar-text);
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+
+  #notes {
+    flex: 1 1 auto; min-height: 0; width: 100%;
+    resize: none; border: 0; margin: 0; padding: 10px 12px;
+    background: var(--paper); color: var(--paper-ink);
+    font: 13px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  #notes::placeholder { color: var(--paper-muted); opacity: .8; }
+  #notes:disabled { opacity: .5; }
+
+  footer {
+    flex: 0 0 22px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 10px; font-size: 11.5px; color: var(--bar-muted); border-top: 1px solid var(--line);
+  }
+  #status.warn { color: var(--warn); font-weight: 600; }
+  #docname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+  #unavailable {
+    display: none; flex: 1 1 auto; flex-direction: column; align-items: flex-start; justify-content: center;
+    gap: 8px; padding: 14px; background: var(--paper); color: var(--paper-ink);
+  }
+  #app.nodoc #unavailable { display: flex; }
+  #app.nodoc #notes { display: none; }
+  #unavailable button {
+    font: inherit; color: inherit; background: none; border-radius: 4px; cursor: pointer;
+    padding: 4px 10px; border: 1px solid currentColor;
+  }
+  #unavailable button:hover { background: rgba(127,127,127,.18); }
+</style>
+</head>
+<body>
+<div id="app">
+  <textarea id="notes" spellcheck="false" placeholder="Notes for this project…" disabled></textarea>
+  <div id="unavailable">
+    <span>This document has no 3D design, so there is nowhere to save notes.</span>
+    <button id="reload" type="button">Check again</button>
+  </div>
+  <footer>
+    <span id="status"></span>
+    <span id="docname"></span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var notes = document.getElementById('notes');
+  var statusEl = document.getElementById('status');
+  var docname = document.getElementById('docname');
+
+  var token = null;
+  var saveTimer = null;
+  var statusTimer = null;
+
+  function send(action, data) {
+    try { window.adsk.fusionSendData(action, JSON.stringify(data || {})); } catch (e) {}
+  }
+
+  function setStatus(text, warn, sticky) {
+    clearTimeout(statusTimer);
+    statusEl.textContent = text;
+    statusEl.className = warn ? 'warn' : '';
+    if (text && !sticky) statusTimer = setTimeout(function () { statusEl.textContent = ''; statusEl.className = ''; }, 2500);
+  }
+
+  function flush() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (token === null || notes.disabled) return;
+    send('save', { token: token, text: notes.value });
+  }
+
+  notes.addEventListener('input', function () {
+    setStatus('Saving…', false, true);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 500);
+  });
+  notes.addEventListener('blur', function () { if (saveTimer) flush(); });
+
+  document.getElementById('reload').addEventListener('click', function () { send('reload'); });
+
+  function onLoad(d) {
+    if (saveTimer) flush();
+    token = d.token;
+    notes.disabled = !d.available;
+    app.classList.toggle('nodoc', !d.available);
+    notes.value = d.text || '';
+    docname.textContent = d.docName || '';
+    docname.title = d.docName || '';
+    setStatus('', false);
+  }
+
+  function onSaved(d) {
+    if (d.token !== token) return;
+    if (!d.ok) { setStatus('Not saved: ' + (d.error || 'error'), true, true); return; }
+    if (d.modified === false) {
+      setStatus('Saved in model; save the file (Ctrl+S)', true, true);
+    } else {
+      setStatus('Saved in project', false);
+    }
+  }
+
+  window.fusionJavaScriptHandler = {
+    handle: function (action, data) {
+      try {
+        var d = data ? JSON.parse(data) : {};
+        if (action === 'load') { onLoad(d); }
+        else if (action === 'saved') { onSaved(d); }
+      } catch (e) { console.log(e); }
+      return 'OK';
+    }
+  };
+
+  function boot() {
+    if (window.adsk && window.adsk.fusionSendData) { send('ready'); }
+    else setTimeout(boot, 100);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
